@@ -1,26 +1,94 @@
-version: '3'
 services:
-  app:
-    image: decidim/decidim:0.26.3
-    volumes:
-      - .:/app
-      - bundle:/usr/local/bundle
-      - node_modules:/app/node_modules
-    environment:
-      - PORT=3000
-      - DATABASE_HOST=pg
-      - DATABASE_USERNAME=postgres
-      - RAILS_ENV=development
+  traefik:
+    image: traefik:v3.6
+    container_name: traefik
+    command:
+      # - --log.level=DEBUG
+      - --api
+      - --providers.docker=true
+      - --providers.docker.exposedbydefault=false
+      - --entrypoints.web.address=:80
+      - --entrypoints.websecure.address=:443
+    restart: unless-stopped
     ports:
-      - 3000:3000
-    links:
-      - pg
-    command: bundle exec puma
-  pg:
-    image: postgres
+      - "80:80"
+      - "443:443"
     volumes:
-      - pg-data:/var/lib/postgresql/data
+      - "/var/run/docker.sock:/var/run/docker.sock:ro"
+    labels:
+      - "traefik.enable=true"
+      - "traefik.http.routers.traefik.service=api@internal"
+  app:
+    image: ghcr.io/openpoke/decidim-gi2030-enlights:${GIT_REF:-main}
+    volumes:
+      - ./storage:/app/storage
+    restart: ${RESTART_POLICY:-unless-stopped}
+    labels:
+      - "traefik.enable=true"
+      - "traefik.http.routers.app.rule=PathPrefix(`/`)"
+      - "traefik.http.routers.app.entrypoints=web,websecure"
+      - "traefik.http.services.app.loadbalancer.server.port=3000"
+      - "traefik.http.routers.app.tls=true"
+      - "traefik.http.middlewares.httpsRedirect.headers.customRequestHeaders.X-Forwarded-Proto=https"
+      - "traefik.http.routers.app.middlewares=httpsRedirect"
+    env_file:
+      - .env
+    environment:
+      - RUN_RAILS=true
+      - DATABASE_URL
+      - SECRET_KEY_BASE
+      - MAILER_DELIVERY_METHOD=${MAILER_DELIVERY_METHOD:-smtp}
+      - EMAIL_WEBSERVICE_ADDRESS
+      - EMAIL_WEBSERVICE_USERNAME_TOKEN_USER
+      - EMAIL_WEBSERVICE_USERNAME_TOKEN_PASSWORD
+      - SENDMAIL_REST_ADDRESS
+      - SENDMAIL_REST_API_KEY
+      - DECIDIM_FORCE_SSL=${DECIDIM_FORCE_SSL:-false}
+      - QUEUE_ADAPTER=${QUEUE_ADAPTER:-solid_queue}
+      - REDIS_URL=${REDIS_URL:-redis://redis:6379/0}
+      - WEB_CONCURRENCY=${WEB_CONCURRENCY:-2}
+      - LOG_LEVEL=${LOG_LEVEL:-info}
+      - DECIDIM_ENABLE_HTML_HEADER_SNIPPETS
+      - DECIDIM_ADMIN_PASSWORD_EXPIRATION_DAYS=${DECIDIM_ADMIN_PASSWORD_EXPIRATION_DAYS:-360}
+      - CHANGE_ACTIVE_STEP=${CHANGE_ACTIVE_STEP:-enabled}
+      - SEND_REMINDERS=${SEND_REMINDERS:-enabled}
+      - WEEKLY_NOTIFICATIONS_DIGEST=${WEEKLY_NOTIFICATIONS_DIGEST:-enabled}
+      - DAILY_NOTIFICATIONS_DIGEST=${DAILY_NOTIFICATIONS_DIGEST:-enabled}
+      - HEALTHCHECK_EXCLUDE_CHECKS=${HEALTHCHECK_EXCLUDE_CHECKS:-emailconf}
+      - SMTP_STARTTLS_AUTO=${SMTP_STARTTLS_AUTO:-true}
+      - SMTP_USERNAME
+      - SMTP_PASSWORD
+      - SMTP_ADDRESS
+      - SMTP_DOMAIN
+      - SMTP_PORT
+      - DECIDIM_MAILER_SENDER
+      - MAPS_API_KEY
+      - MAPS_PROVIDER=${MAPS_PROVIDER:-here}
+      - RACK_ATTACK_SECRET
+      - OMNIAUTH_FACEBOOK_APP_ID
+      - OMNIAUTH_FACEBOOK_APP_SECRET
+      - OMNIAUTH_GOOGLE_CLIENT_ID
+      - OMNIAUTH_GOOGLE_CLIENT_SECRET
+      - APPSIGNAL_PUSH_API_KEY
+      - RORVSWILD_API_KEY
+    depends_on:
+      - db
+      - redis
+  db:
+    image: postgres:18-alpine
+    environment:
+      - POSTGRES_USER=${POSTGRES_USER:-postgres}
+      - POSTGRES_PASSWORD=${POSTGRES_PASSWORD:-decidim}
+      - POSTGRES_DB=${POSTGRES_DB:-decidim}
+    volumes:
+      - pg_data:/var/lib/postgresql
+    restart: ${RESTART_POLICY:-always}
+  redis:
+    container_name: redis
+    image: redis:8-alpine
+    volumes:
+      - redis_data:/data
+    restart: ${RESTART_POLICY:-always}
 volumes:
-  node_modules: {}
-  bundle: {}
-  pg-data: {}
+  redis_data:
+  pg_data:
