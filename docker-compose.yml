@@ -1,36 +1,9 @@
 services:
-  traefik:
-    image: traefik:v3.6
-    container_name: traefik
-    command:
-      # - --log.level=DEBUG
-      - --api
-      - --providers.docker=true
-      - --providers.docker.exposedbydefault=false
-      - --entrypoints.web.address=:80
-      - --entrypoints.websecure.address=:443
-    restart: unless-stopped
-    ports:
-      - "80:80"
-      - "443:443"
-    volumes:
-      - "/var/run/docker.sock:/var/run/docker.sock:ro"
-    labels:
-      - "traefik.enable=true"
-      - "traefik.http.routers.traefik.service=api@internal"
   app:
     image: ghcr.io/openpoke/decidim-gi2030-enlights:${GIT_REF:-main}
     volumes:
       - ./storage:/app/storage
     restart: ${RESTART_POLICY:-unless-stopped}
-    labels:
-      - "traefik.enable=true"
-      - "traefik.http.routers.app.rule=PathPrefix(`/`)"
-      - "traefik.http.routers.app.entrypoints=web,websecure"
-      - "traefik.http.services.app.loadbalancer.server.port=3000"
-      - "traefik.http.routers.app.tls=true"
-      - "traefik.http.middlewares.httpsRedirect.headers.customRequestHeaders.X-Forwarded-Proto=https"
-      - "traefik.http.routers.app.middlewares=httpsRedirect"
     env_file:
       - .env
     environment:
