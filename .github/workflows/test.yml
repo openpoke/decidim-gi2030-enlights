@@ -6,16 +6,13 @@ on:
       - main
   pull_request:
 
-env:
-  RUBY_VERSION: 2.7.6
-
 jobs:
   test-report:
     runs-on: ubuntu-latest
 
     services:
       postgres:
-        image: postgres:11
+        image: postgres:17-alpine
         ports: ["5432:5432"]
         options: >-
           --health-cmd pg_isready
@@ -30,14 +27,21 @@ jobs:
       DATABASE_HOST: localhost
 
     steps:
-      - uses: actions/checkout@v2
+      - uses: actions/checkout@v4
         with:
           fetch-depth: 1
 
+      - run: |
+          sudo apt-get -y update; sudo apt-get -f install libvips libvips-tools
+
       - uses: ruby/setup-ruby@v1
         with:
-          ruby-version: ${{ env.RUBY_VERSION }}
           bundler-cache: true
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .node-version
+          cache: "npm"
 
       - name: Setup & create Database
         run: |
@@ -49,7 +53,7 @@ jobs:
 
       - name: Precompile assets
         run: |
-          yarn install
+          npm ci
           bundle exec rake assets:precompile
         env:
           RAILS_ENV: test
